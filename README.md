@@ -1,6 +1,6 @@
 # Orbis Equalizer
 
-A **system-wide** 10-band audio equalizer for **KDE Plasma 6**. All system audio goes through a PipeWire virtual sink, and the widget controls the band gains in real time.
+A **system-wide** 10-band audio equalizer for **KDE Plasma 6** — pure QML, no compilation required. All system audio goes through a PipeWire virtual sink, and the widget controls the band gains in real time.
 
 ![Orbis Equalizer](docs/screenshot.png)
 
@@ -10,40 +10,34 @@ A **system-wide** 10-band audio equalizer for **KDE Plasma 6**. All system audio
 - 10 presets: Flat, Rock, Pop, Bass, Vocal, Podcast, Electronic, Jazz, Classical and Loudness
 - One-click on/off (bypass)
 - Automatic headroom: lowers the volume by the amount of the largest EQ boost to prevent clipping
+- Saves your active state, preset, band gains and headroom preference across restarts
 - Compact interface that follows your Plasma theme
 - Works on the desktop or in a panel (in a panel it becomes an icon that opens a popup)
+- Pure QML `.plasmoid` — no build tools or compiler needed
 
 ## How it works
 
 ```
 Apps ──► Orbis Equalizer (virtual sink) ──► your real output (HDMI, headphones, etc.)
                     ▲
-                    │  band gains
-           Orbis widget (QML + C++)
+                    │  band gains (pw-cli)
+           Orbis widget (QML)
 ```
 
 1. A PipeWire `filter-chain` module creates the virtual sink **Orbis Equalizer**. It contains a preamp (`preamp`) and 10 biquad filters (`eq_band_0` to `eq_band_9`).
-2. The C++ backend watches PipeWire to find the filter nodes and sends the gains with `pw-cli set-param`.
-3. The QML widget shows the sliders and talks to the backend.
+2. The QML widget discovers the filter nodes and applies band gains in real time using `pw-cli`.
 
 Only audio sent to the Orbis sink goes through the equalizer.
 
 ## Requirements
 
-**To use**
-- KDE Plasma 6
+- KDE Plasma 6 (with `plasma5support`, included by default)
 - PipeWire with WirePlumber and `pipewire-pulse`
 - `pw-cli` (usually in the `pipewire-bin` or `pipewire-utils` package)
 
-**To build**
-- CMake 3.22 or newer and a C++20 compiler
-- Qt 6.6 or newer (Core, Qml)
-- Extra CMake Modules (ECM)
-- Development headers for `libpipewire-0.3`
-
-Package names vary between distributions. On Debian-based distributions, look for packages like `libpipewire-0.3-dev`, `extra-cmake-modules` and `qt6-declarative-dev`.
-
 ## Installation
+
+### Quick install (recommended)
 
 ```bash
 git clone https://github.com/lucasgabrielbritosilveira/Orbis
@@ -53,22 +47,25 @@ cd Orbis
 
 Do not run `install.sh` with `sudo`. It:
 
-1. Builds the project and installs it into `~/.local`
-2. Installs the PipeWire configuration into `~/.config/pipewire/pipewire.conf.d/` and restarts PipeWire (audio drops for 1 or 2 seconds)
-3. Registers the plasmoid and restarts `plasmashell`
+1. Installs the PipeWire configuration into `~/.config/pipewire/pipewire.conf.d/` and restarts PipeWire (audio drops for 1 or 2 seconds)
+2. Registers the plasmoid with `kpackagetool6` and restarts `plasmashell`
 
 Then right-click the panel or desktop, choose **Add Widgets** and search for **Orbis Equalizer**.
 
-### If Plasma can't find the QML module
+### Installing from a `.plasmoid` package
 
-If the widget opens with an error saying the module `org.kde.orbisequalizer` was not found, create the file below and log out and back in:
+To build a distributable `.plasmoid` file (for local GUI installation or uploading to the KDE Store):
 
 ```bash
-mkdir -p ~/.config/plasma-workspace/env
-cat > ~/.config/plasma-workspace/env/orbis.sh <<'EOT'
-export QML_IMPORT_PATH="$HOME/.local/lib/qt6/qml:$HOME/.local/lib/x86_64-linux-gnu/qml:$QML_IMPORT_PATH"
-export QML2_IMPORT_PATH="$QML_IMPORT_PATH"
-EOT
+./install.sh --package
+```
+
+This creates `OrbisEqualizer.plasmoid`, which can be installed via **Add Widgets → Get New... → Install from local file...** (or `kpackagetool6 --type Plasma/Applet --install OrbisEqualizer.plasmoid`). You still need to install the PipeWire sink configuration once with `./install.sh --pipewire`.
+
+### Uninstall
+
+```bash
+./install.sh --uninstall
 ```
 
 ## PipeWire configuration
@@ -131,32 +128,32 @@ Gains in dB, for the bands at 60, 170, 310, 600, 1k, 3k, 6k, 12k, 14k and 16k Hz
 | Classical | 0 | 0 | 0 | 0 | 0 | 0 | -2 | -3 | -3 | -4 |
 | Loudness | 6 | 4 | 1 | 0 | -1 | -1 | 0 | 2 | 4 | 5 |
 
-To add a new preset, add a line `m_presets["Name"] = {...}` in the constructor in `backend/src/backend_manager.cpp` and include the name in the `order` list in `availablePresets()`.
+To add a new preset, add it to `presets` and `presetOrder` in `plasmoid/contents/ui/PipeWireBackend.qml`.
 
 ## Development
 
-To test without installing into Plasma:
+To preview without installing into Plasma:
 
 ```bash
 ./install.sh --run
 ```
 
-The script builds, makes sure the PipeWire sink exists, and opens `plasmoidviewer` using the module straight from the `build/` folder.
+The script makes sure the PipeWire sink exists and opens `plasmoidviewer` directly from `plasmoid/`.
 
 ### Layout
 
 ```
 Orbis/
-├── backend/              C++ backend (PipeWire connection, presets, gains)
-│   ├── include/
-│   └── src/
-├── plasmoid/             Plasma widget
+├── plasmoid/                         Plasma widget (pure QML)
 │   ├── metadata.json
-│   └── contents/ui/main.qml
+│   └── contents/
+│       ├── config/main.xml           Persistent widget settings
+│       └── ui/
+│           ├── main.qml              Equalizer UI
+│           └── PipeWireBackend.qml   PipeWire control and presets
 ├── pipewire/
-│   └── orbis-equalizer.conf   Virtual sink (filter-chain)
-├── install.sh            Builds and installs everything (supports --run and --pipewire)
-└── CMakeLists.txt
+│   └── orbis-equalizer.conf          Virtual sink (filter-chain)
+└── install.sh                        Install, preview (--run), package (--package), uninstall
 ```
 
 ## Troubleshooting
@@ -165,23 +162,17 @@ Orbis/
 
 **I selected Orbis and the sound stopped.** The sink isn't connected to a real output. Set `target.object` (see "PipeWire configuration").
 
-**I move the sliders and nothing changes.**
-- Close and reopen the plasmoid after any PipeWire restart, so it picks up the new node IDs.
-- Check that the nodes `effect_input.orbis_equalizer` and `effect_output.orbis_equalizer` exist.
+**The header shows "No sink" or sliders do nothing.**
+- Check that the nodes `effect_input.orbis_equalizer` and `effect_output.orbis_equalizer` exist (`pw-cli ls Node | grep orbis`).
+- Reopen the widget popup after a PipeWire restart to trigger node discovery immediately.
 - Test by hand: `pw-cli set-param <ID> Props '{ params = [ "eq_band_0:Gain" 12.0 ] }'`
-
-**The error "unknown resource" shows up in the console.** The backend sent a command to a node ID that no longer exists. Reopen the plasmoid.
 
 **The sink shows up twice.** There are probably two `.conf` files loading the module. Find them with `grep -rl orbis ~/.config/pipewire /etc/pipewire` and keep only one.
 
 **Audio outputs disappeared after a restart.** Restart only `pipewire` and `pipewire-pulse`. Restarting `wireplumber` can drop devices on some systems.
 
 ## Limitations
-
-- Each slider adjustment spawns a `pw-cli` process. It works well for normal use, but it could be replaced with sending directly through the PipeWire API.
-- The equalizer is global, with no per-application adjustment.
 - There is no compressor or volume normalization.
-- When the widget opens, the gains start at the Rock preset instead of being read from the current PipeWire state.
 
 ## License
 

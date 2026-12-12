@@ -9,9 +9,10 @@
         "License": "GPL-3.0",
         "Copyright": "© 2026 Lucas Gabriel",
         "Website": "https://github.com/lucasgabrielbritosilveira/Orbis",
+        "BugReportUrl": "https://github.com/lucasgabrielbritosilveira/Orbis/issues",
         "Authors": [
             {
-                "Name": "Lucas Silveira",
+                "Name": "Lucas Gabriel",
                 "Email": "lucasilveira865@gmail.com",
                 "Task": "Developer"
             }

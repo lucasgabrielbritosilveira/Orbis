@@ -3,7 +3,6 @@ import QtQuick.Layouts
 import QtQuick.Controls
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasmoid
-import org.kde.orbisequalizer
 
 PlasmoidItem {
     id: root
@@ -16,8 +15,15 @@ PlasmoidItem {
     toolTipMainText: "Orbis Equalizer"
     toolTipSubText: backend.active ? backend.currentPreset : "Off"
 
-    BackendManager {
+    onExpandedChanged: {
+        if (expanded) {
+            backend.discoverNodes()
+        }
+    }
+
+    PipeWireBackend {
         id: backend
+        config: Plasmoid.configuration
     }
 
     readonly property var frequencies: [
@@ -57,8 +63,8 @@ PlasmoidItem {
                 }
 
                 Label {
-                    visible: !backend.active
-                    text: "Off"
+                    visible: !backend.active || !backend.connected
+                    text: !backend.connected ? "No sink" : "Off"
                     opacity: 0.6
                 }
             }
@@ -292,7 +298,7 @@ PlasmoidItem {
                     ToolTip.text: backend.active ? "Turn off equalizer"
                                                  : "Turn on equalizer"
                     ToolTip.visible: hovered
-                    onClicked: backend.active = !backend.active
+                    onClicked: backend.setActive(!backend.active)
                 }
 
                 ToolButton {
@@ -323,7 +329,7 @@ PlasmoidItem {
                             text: "Prevent clipping (auto headroom)"
                             checkable: true
                             checked: backend.autoHeadroom
-                            onToggled: backend.autoHeadroom = checked
+                            onToggled: backend.setAutoHeadroom(checked)
                         }
                     }
                 }

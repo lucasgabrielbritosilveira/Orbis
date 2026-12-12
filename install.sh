@@ -26,6 +26,13 @@ install_pipewire() {
     fi
 }
 
+package_plasmoid() {
+    OUT="$PWD/OrbisEqualizer.plasmoid"
+    rm -f "$OUT"
+    (cd plasmoid && zip -qr "$OUT" .)
+    echo "Created package: $OUT"
+}
+
 MODE="install"
 
 case "${1:-}" in
@@ -38,16 +45,24 @@ case "${1:-}" in
     "--pipewire"|"-p"|"pipewire")
         MODE="pipewire"
         ;;
+    "--package"|"package")
+        MODE="package"
+        ;;
+    "--uninstall"|"uninstall")
+        MODE="uninstall"
+        ;;
     "--help"|"-h")
-        echo "Usage: ./install.sh [--run | --pipewire]"
-        echo "  (default)   Build and install Orbis Equalizer for the current user"
-        echo "  --run       Build and preview the widget in plasmoidviewer"
-        echo "  --pipewire  Install only the PipeWire sink configuration"
+        echo "Usage: ./install.sh [--run | --pipewire | --package | --uninstall]"
+        echo "  (default)    Install PipeWire sink and Orbis Equalizer widget"
+        echo "  --run        Preview the widget in plasmoidviewer"
+        echo "  --pipewire   Install only the PipeWire sink configuration"
+        echo "  --package    Build a distributable OrbisEqualizer.plasmoid archive"
+        echo "  --uninstall  Remove the Orbis Equalizer widget from Plasma"
         exit 0
         ;;
     *)
         echo "Unknown option: $1"
-        echo "Usage: ./install.sh [--run | --pipewire]"
+        echo "Usage: ./install.sh [--run | --pipewire | --package | --uninstall]"
         exit 1
         ;;
 esac
@@ -57,53 +72,29 @@ if [ "$MODE" = "pipewire" ]; then
     exit 0
 fi
 
-echo "Configuring build directory..."
-cmake -B build -S . \
-    -DCMAKE_INSTALL_PREFIX="$HOME/.local" \
-    -DKDE_INSTALL_USE_QT_SYS_PATHS=OFF
+if [ "$MODE" = "package" ]; then
+    package_plasmoid
+    exit 0
+fi
 
-echo "Building project..."
-cmake --build build --target all
+if [ "$MODE" = "uninstall" ]; then
+    kpackagetool6 --type Plasma/Applet --remove org.kde.orbisequalizer 2>/dev/null || true
+    systemctl --user restart plasma-plasmashell.service
+    echo "Orbis Equalizer widget removed."
+    exit 0
+fi
 
 if [ "$MODE" = "run" ]; then
     echo "Ensuring PipeWire sink is configured..."
     install_pipewire
-
-    export QML_IMPORT_PATH="$PWD/build/qml:$HOME/.local/lib/qt6/qml"
-    export QML2_IMPORT_PATH="$QML_IMPORT_PATH"
-    export LD_LIBRARY_PATH="$PWD/build/bin:$LD_LIBRARY_PATH"
-
     echo "Launching PlasmoidViewer..."
     exec plasmoidviewer -a ./plasmoid
-fi
-
-echo "Installing binaries and plugins into ~/.local..."
-cmake --install build
-
-echo "Syncing QML plugin with Plasma 6 import paths..."
-SRC_DIR="$HOME/.local/lib/x86_64-linux-gnu/qml/org/kde/orbisequalizer"
-DEST_DIR="$HOME/.local/lib/qt6/qml/org/kde/orbisequalizer"
-DEST_FALLBACK="$HOME/.local/lib/qml/org/kde/orbisequalizer"
-
-if [ -d "$SRC_DIR" ]; then
-    mkdir -p "$DEST_DIR"
-    mkdir -p "$DEST_FALLBACK"
-    cp -r "$SRC_DIR"/* "$DEST_DIR/"
-    cp -r "$SRC_DIR"/* "$DEST_FALLBACK/"
-    echo "QML module copied to Qt6 and QML directories."
-else
-    mkdir -p "$DEST_DIR"
-    find build -name "liborbisequalizer_backendplugin.so" -exec cp {} "$DEST_DIR/" \;
-    find build -name "liborbisequalizer_backend.so" -exec cp {} "$DEST_DIR/" \;
-    find build -name "orbisequalizer_backend.qmltypes" -exec cp {} "$DEST_DIR/" \;
-    find build -name "qmldir" -exec cp {} "$DEST_DIR/" \;
-    echo "QML module located in build directory and synced."
 fi
 
 echo "Installing PipeWire sink..."
 install_pipewire
 
-echo "Updating KDE plasmoid package metadata..."
+echo "Installing Orbis Equalizer plasmoid..."
 kpackagetool6 --type Plasma/Applet --upgrade plasmoid 2>/dev/null || \
 kpackagetool6 --type Plasma/Applet --install plasmoid
 
