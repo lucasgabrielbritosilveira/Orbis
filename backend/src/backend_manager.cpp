@@ -1,10 +1,13 @@
 #include "backend_manager.h"
 
 #include <pipewire/pipewire.h>
-#include <spa/param/props.h>
 
 #include <QDebug>
+#include <QMetaObject>
 #include <QProcess>
+#include <algorithm>
+#include <atomic>
+#include <cmath>
 #include <cstring>
 
 struct BackendManagerPrivate {
@@ -14,38 +17,45 @@ struct BackendManagerPrivate {
   struct pw_registry* registry = nullptr;
   struct spa_hook registry_listener;
 
-  uint32_t band_ids[10] = {PW_ID_ANY, PW_ID_ANY, PW_ID_ANY, PW_ID_ANY,
-                           PW_ID_ANY, PW_ID_ANY, PW_ID_ANY, PW_ID_ANY,
-                           PW_ID_ANY, PW_ID_ANY};
+  BackendManager* owner = nullptr;
+
+  std::atomic<uint32_t> input_node_id{PW_ID_ANY};
+  std::atomic<uint32_t> output_node_id{PW_ID_ANY};
 };
 
 static void registry_event_global(void* data, uint32_t id, uint32_t permissions,
                                   const char* type, uint32_t version,
                                   const struct spa_dict* props) {
+  (void)permissions;
+  (void)version;
   auto* d = static_cast<BackendManagerPrivate*>(data);
   if (!props || !type) return;
+  if (strcmp(type, PW_TYPE_INTERFACE_Node) != 0) return;
 
-  if (strcmp(type, PW_TYPE_INTERFACE_Node) == 0) {
-    const char* name = spa_dict_lookup(props, PW_KEY_NODE_NAME);
-    if (name) {
-      for (int i = 0; i < 10; ++i) {
-        std::string expected = "eq_band_" + std::to_string(i);
-        if (std::string(name) == expected) {
-          d->band_ids[i] = id;
-          qDebug() << "[Orbis - PipeWire] Nó detetado:" << name << "ID:" << id;
-        }
-      }
-    }
+  const char* name = spa_dict_lookup(props, PW_KEY_NODE_NAME);
+  if (!name) return;
+
+  bool found = false;
+  if (strcmp(name, "effect_input.orbis_equalizer") == 0) {
+    d->input_node_id = id;
+    found = true;
+  } else if (strcmp(name, "effect_output.orbis_equalizer") == 0) {
+    d->output_node_id = id;
+    found = true;
+  }
+
+  if (found) {
+    qDebug() << "[Orbis - PipeWire] Node detected:" << name << "ID:" << id;
+    BackendManager* owner = d->owner;
+    QMetaObject::invokeMethod(
+        owner, [owner]() { owner->syncGains(); }, Qt::QueuedConnection);
   }
 }
 
 static void registry_event_global_remove(void* data, uint32_t id) {
   auto* d = static_cast<BackendManagerPrivate*>(data);
-  for (int i = 0; i < 10; ++i) {
-    if (d->band_ids[i] == id) {
-      d->band_ids[i] = PW_ID_ANY;
-    }
-  }
+  if (d->input_node_id == id) d->input_node_id = PW_ID_ANY;
+  if (d->output_node_id == id) d->output_node_id = PW_ID_ANY;
 }
 
 static const struct pw_registry_events registry_events = {
@@ -55,9 +65,9 @@ static const struct pw_registry_events registry_events = {
 
 BackendManager::BackendManager(QObject* parent)
     : QObject(parent), d(std::make_unique<BackendManagerPrivate>()) {
+  d->owner = this;
   m_bands.resize(10, 0.0f);
 
-  // Presets nativos usando std::vector
   m_presets["Flat"] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
                        0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
   m_presets["Rock"] = {4.0f, 3.0f, -1.0f, -2.0f, 1.0f,
@@ -66,8 +76,19 @@ BackendManager::BackendManager(QObject* parent)
                       -2.0f, -1.0f, 2.0f, 3.0f, 3.0f};
   m_presets["Bass"] = {7.0f, 6.0f, 4.0f, 1.0f, 0.0f,
                        0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+  m_presets["Vocal"] = {-3.0f, -2.0f, 0.0f, 2.0f, 4.0f,
+                        4.0f,  3.0f,  1.0f, 0.0f, -1.0f};
+  m_presets["Podcast"] = {-6.0f, -4.0f, -1.0f, 2.0f,  4.0f,
+                          4.0f,  2.0f,  0.0f,  -2.0f, -3.0f};
+  m_presets["Electronic"] = {5.0f, 4.0f, 1.0f, 0.0f, -2.0f,
+                             2.0f, 1.0f, 1.0f, 4.0f, 5.0f};
+  m_presets["Jazz"] = {3.0f,  2.0f, 1.0f, 2.0f, -2.0f,
+                       -2.0f, 0.0f, 1.0f, 2.0f, 3.0f};
+  m_presets["Classical"] = {0.0f, 0.0f,  0.0f,  0.0f,  0.0f,
+                            0.0f, -2.0f, -3.0f, -3.0f, -4.0f};
+  m_presets["Loudness"] = {6.0f,  4.0f, 1.0f, 0.0f, -1.0f,
+                           -1.0f, 0.0f, 2.0f, 4.0f, 5.0f};
 
-  // Inicialização do PipeWire em segundo plano
   pw_init(nullptr, nullptr);
   d->loop = pw_thread_loop_new("orbis-eq-loop", nullptr);
   if (d->loop) {
@@ -81,7 +102,7 @@ BackendManager::BackendManager(QObject* parent)
                                  &registry_events, d.get());
       }
       pw_thread_loop_start(d->loop);
-      qDebug() << "[Orbis] Conectado ao PipeWire com sucesso!";
+      qDebug() << "[Orbis] Connected to PipeWire successfully!";
     }
   }
 
@@ -89,9 +110,18 @@ BackendManager::BackendManager(QObject* parent)
 }
 
 BackendManager::~BackendManager() {
-  if (d->loop) pw_thread_loop_stop(d->loop);
-  if (d->core) pw_core_disconnect(d->core);
-  if (d->context) pw_context_destroy(d->context);
+  if (d->loop) {
+    pw_thread_loop_lock(d->loop);
+    if (d->registry) {
+      spa_hook_remove(&d->registry_listener);
+      pw_proxy_destroy(reinterpret_cast<struct pw_proxy*>(d->registry));
+    }
+    if (d->core) pw_core_disconnect(d->core);
+    pw_thread_loop_unlock(d->loop);
+    pw_thread_loop_stop(d->loop);
+    if (d->context) pw_context_destroy(d->context);
+    pw_thread_loop_destroy(d->loop);
+  }
   pw_deinit();
 }
 
@@ -100,7 +130,18 @@ bool BackendManager::active() const { return m_active; }
 void BackendManager::setActive(bool active) {
   if (m_active != active) {
     m_active = active;
+    syncGains();
     Q_EMIT activeChanged();
+  }
+}
+
+bool BackendManager::autoHeadroom() const { return m_autoHeadroom; }
+
+void BackendManager::setAutoHeadroom(bool enabled) {
+  if (m_autoHeadroom != enabled) {
+    m_autoHeadroom = enabled;
+    sendHeadroom();
+    Q_EMIT autoHeadroomChanged();
   }
 }
 
@@ -125,31 +166,46 @@ void BackendManager::setBandGain(int index, float gain) {
       }
       Q_EMIT bandGainChanged(index, gain);
 
-      // Se o ID do nó da banda foi detetado pelo registo do PipeWire, alteramos
-      // o parâmetro diretamente
-      uint32_t nodeId = d->band_ids[index];
-      if (nodeId != PW_ID_ANY) {
-        // Envia o parâmetro de ganho diretamente para o nó do PipeWire via
-        // pw-cli
-        QString cmd =
-            QString(QString::fromStdString("pw-cli s %1 Params 0 '[ { id: 256, "
-                                           "type: 4, data: [ %2 ] } ]'"))
-                .arg(nodeId)
-                .arg(gain);
-        QProcess::startDetached(QString::fromStdString("/bin/sh"),
-                                QStringList()
-                                    << QString::fromStdString("-c") << cmd);
-      } else {
-        QString cmd = QString::fromStdString(
-                          ("pw-metadata -n settings 0 eq_band_%1:Gain %2"))
-                          .arg(index)
-                          .arg(gain);
-        QProcess::startDetached(QString::fromStdString("/bin/sh"),
-                                QStringList()
-                                    << QString::fromStdString("-c") << cmd);
+      if (m_active && !m_batch) {
+        sendGain(index, gain);
+        sendHeadroom();
       }
     }
   }
+}
+
+void BackendManager::sendParam(const QString& param, float value) {
+  const QString spec = QStringLiteral("{ params = [ \"%1\" %2 ] }")
+                           .arg(param)
+                           .arg(QString::number(value, 'f', 4));
+  const uint32_t ids[] = {d->input_node_id.load(), d->output_node_id.load()};
+  for (uint32_t id : ids) {
+    if (id == PW_ID_ANY) continue;
+    QProcess::startDetached(QStringLiteral("pw-cli"),
+                            {QStringLiteral("set-param"), QString::number(id),
+                             QStringLiteral("Props"), spec});
+  }
+}
+
+void BackendManager::sendGain(int index, float gain) {
+  sendParam(QStringLiteral("eq_band_%1:Gain").arg(index), gain);
+}
+
+void BackendManager::sendHeadroom() {
+  float mult = 1.0f;
+  if (m_active && m_autoHeadroom) {
+    float maxBoost = 0.0f;
+    for (float g : m_bands) maxBoost = std::max(maxBoost, g);
+    mult = std::pow(10.0f, -maxBoost / 20.0f);
+  }
+  sendParam(QStringLiteral("preamp:Mult"), mult);
+}
+
+void BackendManager::syncGains() {
+  for (int i = 0; i < static_cast<int>(m_bands.size()); ++i) {
+    sendGain(i, m_active ? m_bands[i] : 0.0f);
+  }
+  sendHeadroom();
 }
 
 float BackendManager::getBandGain(int index) const {
@@ -160,9 +216,12 @@ float BackendManager::getBandGain(int index) const {
 }
 
 QStringList BackendManager::availablePresets() const {
+  static const char* order[] = {"Flat",      "Rock",    "Pop",        "Bass",
+                                "Vocal",     "Podcast", "Electronic", "Jazz",
+                                "Classical", "Loudness"};
   QStringList list;
-  for (const auto& pair : m_presets) {
-    list.append(QString::fromStdString(pair.first));
+  for (const char* name : order) {
+    if (m_presets.count(name)) list.append(QString::fromLatin1(name));
   }
   return list;
 }
@@ -172,9 +231,12 @@ void BackendManager::applyPreset(const QString& name) {
   auto it = m_presets.find(key);
   if (it != m_presets.end()) {
     const auto& values = it->second;
+    m_batch = true;
     for (size_t i = 0; i < values.size(); ++i) {
       setBandGain(static_cast<int>(i), values[i]);
     }
+    m_batch = false;
     setCurrentPreset(name);
+    if (m_active) syncGains();
   }
 }

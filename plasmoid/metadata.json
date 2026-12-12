@@ -1,14 +1,19 @@
 {
     "KPlugin": {
-        "Id": "org.kde.audioequalizer",
+        "Id": "org.kde.orbisequalizer",
         "Name": "Orbis Equalizer",
         "Version": "1.0.0",
         "Description": "Global Audio Equalizer using PipeWire",
-        "Icon": "audio-volume-high",
+        "Category": "Multimedia",
+        "Icon": "view-media-equalizer",
+        "License": "GPL-3.0",
+        "Copyright": "© 2026 Lucas Gabriel",
+        "Website": "https://github.com/lucasgabrielbritosilveira/Orbis",
         "Authors": [
             {
-                "Name": "Orbis",
-                "Email": "orbis@localhost"
+                "Name": "Lucas Silveira",
+                "Email": "lucasilveira865@gmail.com",
+                "Task": "Developer"
             }
         ]
     },

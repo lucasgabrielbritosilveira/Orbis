@@ -1,17 +1,20 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
-import org.kde.plasma.components 3.0 as PlasmaComponents
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasmoid
-import org.kde.audioequalizer
+import org.kde.orbisequalizer
 
 PlasmoidItem {
     id: root
 
-    width: 600
-    height: 350
-    preferredRepresentation: PlasmoidItem.FullRepresentation
+    preferredRepresentation: Plasmoid.formFactor === 0
+                             ? PlasmoidItem.FullRepresentation
+                             : PlasmoidItem.CompactRepresentation
+
+    Plasmoid.icon: "view-media-equalizer"
+    toolTipMainText: "Orbis Equalizer"
+    toolTipSubText: backend.active ? backend.currentPreset : "Off"
 
     BackendManager {
         id: backend
@@ -21,336 +24,308 @@ PlasmoidItem {
         "60", "170", "310", "600", "1k",
         "3k", "6k", "12k", "14k", "16k"
     ]
+    readonly property real handleSize: Kirigami.Units.gridUnit * 0.9
+    readonly property real scaleWidth: Kirigami.Units.gridUnit * 3
 
-    component ActionButton: Button {
-        id: actionButton
-
-        property string iconSource: ""
-
-        implicitWidth: 52
-        implicitHeight: 48
-        flat: true
-        display: AbstractButton.IconOnly
-        icon.name: iconSource
-        icon.width: 22
-        icon.height: 22
-
-        background: Rectangle {
-            radius: 10
-            color: actionButton.down
-                   ? "#39445e"
-                   : actionButton.hovered
-                     ? "#303a53"
-                     : "transparent"
-        }
-
-        contentItem: Kirigami.Icon {
-            source: actionButton.iconSource
-            implicitWidth: 22
-            implicitHeight: 22
-            color: "#dce5f7"
-            opacity: actionButton.enabled ? 1.0 : 0.4
-        }
-    }
-
-    fullRepresentation: Rectangle {
-        id: card
-
-        anchors.fill: parent
-        radius: 18
-        color: "#e6192038"
-        border.width: 1
-        border.color: "#596783"
+    fullRepresentation: Item {
+        implicitWidth: Kirigami.Units.gridUnit * 22
+        implicitHeight: Kirigami.Units.gridUnit * 15
+        Layout.minimumWidth: Kirigami.Units.gridUnit * 18
+        Layout.minimumHeight: Kirigami.Units.gridUnit * 12
+        Layout.preferredWidth: implicitWidth
+        Layout.preferredHeight: implicitHeight
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 18
-            spacing: 12
+            anchors.margins: Kirigami.Units.largeSpacing
+            spacing: Kirigami.Units.smallSpacing
 
-            // Cabeçalho
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 12
+                spacing: Kirigami.Units.smallSpacing
 
                 Kirigami.Icon {
                     source: "view-media-equalizer"
-                    implicitWidth: 25
-                    implicitHeight: 25
-                    color: "#dce7ff"
+                    implicitWidth: Kirigami.Units.iconSizes.smallMedium
+                    implicitHeight: Kirigami.Units.iconSizes.smallMedium
                 }
 
                 Label {
                     text: "Equalizer"
-                    color: "#f0f4ff"
-                    font.pixelSize: 17
                     font.weight: Font.DemiBold
                     Layout.fillWidth: true
                 }
 
-                Kirigami.Icon {
-                    source: "arrow-down"
-                    implicitWidth: 18
-                    implicitHeight: 18
-                    color: "#dce5f7"
-                    opacity: 0.9
+                Label {
+                    visible: !backend.active
+                    text: "Off"
+                    opacity: 0.6
                 }
             }
 
             Rectangle {
                 Layout.fillWidth: true
-                height: 1
-                color: "#35415b"
+                implicitHeight: 1
+                color: Qt.alpha(Kirigami.Theme.textColor, 0.15)
             }
 
-            // Área dos sliders
             RowLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: 10
+                spacing: 0
+                opacity: backend.active ? 1.0 : 0.45
 
-                // Escala em dB
                 Item {
-                    Layout.preferredWidth: 48
+                    Layout.preferredWidth: root.scaleWidth
                     Layout.fillHeight: true
 
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.topMargin: 2
-                        anchors.bottomMargin: 27
-                        spacing: 0
-
-                        Label {
-                            text: "+12 dB"
-                            color: "#c2cce0"
-                            font.pixelSize: 11
-                            Layout.alignment: Qt.AlignRight
-                        }
-
-                        Item { Layout.fillHeight: true }
-
-                        Label {
-                            text: "0 dB"
-                            color: "#c2cce0"
-                            font.pixelSize: 11
-                            Layout.alignment: Qt.AlignRight
-                        }
-
-                        Item { Layout.fillHeight: true }
-
-                        Label {
-                            text: "-12 dB"
-                            color: "#c2cce0"
-                            font.pixelSize: 11
-                            Layout.alignment: Qt.AlignRight
-                        }
+                    Label {
+                        anchors.right: parent.right
+                        anchors.rightMargin: Kirigami.Units.smallSpacing
+                        y: root.handleSize / 2 - height / 2
+                        text: "+12 dB"
+                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        opacity: 0.7
+                    }
+                    Label {
+                        anchors.right: parent.right
+                        anchors.rightMargin: Kirigami.Units.smallSpacing
+                        y: parent.height / 2 - height / 2
+                        text: "0 dB"
+                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        opacity: 0.7
+                    }
+                    Label {
+                        anchors.right: parent.right
+                        anchors.rightMargin: Kirigami.Units.smallSpacing
+                        y: parent.height - root.handleSize / 2 - height / 2
+                        text: "-12 dB"
+                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        opacity: 0.7
                     }
                 }
 
-                // Linha do eixo
-                Rectangle {
-                    Layout.fillHeight: true
-                    Layout.bottomMargin: 27
-                    Layout.preferredWidth: 1
-                    color: "#46536d"
-                }
-
-                // Controles de frequência
-                RowLayout {
+                Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Layout.bottomMargin: 2
-                    spacing: 5
 
-                    Repeater {
-                        model: root.frequencies.length
+                    Canvas {
+                        id: curve
+                        anchors.fill: parent
 
-                        delegate: ColumnLayout {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            spacing: 7
+                        onWidthChanged: requestPaint()
+                        onHeightChanged: requestPaint()
 
-                            Slider {
+                        Connections {
+                            target: backend
+                            function onBandGainChanged() { curve.requestPaint() }
+                        }
+
+                        onPaint: {
+                            var ctx = getContext("2d")
+                            ctx.reset()
+                            var n = root.frequencies.length
+                            if (width <= 0 || height <= 0 || n < 2) return
+
+                            var cw = width / n
+                            var hs = root.handleSize
+                            var pts = []
+                            for (var i = 0; i < n; i++) {
+                                var t = (backend.getBandGain(i) + 12) / 24
+                                t = Math.max(0, Math.min(1, t))
+                                pts.push({ x: (i + 0.5) * cw,
+                                           y: hs / 2 + (1 - t) * (height - hs) })
+                            }
+
+                            var c = Kirigami.Theme.highlightColor
+                            var tc = Kirigami.Theme.textColor
+
+                            ctx.strokeStyle = Qt.rgba(tc.r, tc.g, tc.b, 0.15)
+                            ctx.lineWidth = 1
+                            ctx.beginPath()
+                            ctx.moveTo(0, height / 2)
+                            ctx.lineTo(width, height / 2)
+                            ctx.stroke()
+
+                            function trace() {
+                                ctx.moveTo(pts[0].x, pts[0].y)
+                                for (var k = 1; k < n - 1; k++) {
+                                    var mx = (pts[k].x + pts[k + 1].x) / 2
+                                    var my = (pts[k].y + pts[k + 1].y) / 2
+                                    ctx.quadraticCurveTo(pts[k].x, pts[k].y, mx, my)
+                                }
+                                ctx.lineTo(pts[n - 1].x, pts[n - 1].y)
+                            }
+
+                            ctx.beginPath()
+                            trace()
+                            ctx.lineTo(pts[n - 1].x, height)
+                            ctx.lineTo(pts[0].x, height)
+                            ctx.closePath()
+                            ctx.fillStyle = Qt.rgba(c.r, c.g, c.b, 0.12)
+                            ctx.fill()
+
+                            ctx.beginPath()
+                            trace()
+                            ctx.strokeStyle = Qt.rgba(c.r, c.g, c.b, 0.45)
+                            ctx.lineWidth = 1.5
+                            ctx.stroke()
+                        }
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        spacing: 0
+
+                        Repeater {
+                            model: root.frequencies.length
+
+                            delegate: Slider {
                                 id: bandSlider
 
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
+                                Layout.preferredWidth: 1
                                 orientation: Qt.Vertical
                                 from: -12
                                 to: 12
                                 stepSize: 0.5
+                                padding: 0
+                                enabled: backend.active
 
-                                value: backend.getBandGain(index)
+                                Component.onCompleted: value = backend.getBandGain(index)
 
                                 onMoved: backend.setBandGain(index, value)
 
-                                // Sincroniza o slider automaticamente se o C++ alterar o valor (ex: via preset)
                                 Connections {
                                     target: backend
                                     function onBandGainChanged(changedIndex, newGain) {
-                                        if (changedIndex === index) {
+                                        if (changedIndex === index)
                                             bandSlider.value = newGain
-                                        }
                                     }
                                 }
 
                                 background: Item {
-                                    implicitWidth: 8
-
                                     Rectangle {
                                         anchors.horizontalCenter: parent.horizontalCenter
-                                        width: 7
+                                        width: 4
                                         height: parent.height
-                                        radius: 4
-                                        color: "#34415e"
+                                        radius: 2
+                                        color: Qt.alpha(Kirigami.Theme.textColor, 0.18)
                                     }
-
                                     Rectangle {
                                         anchors.horizontalCenter: parent.horizontalCenter
-                                        width: 7
+                                        width: 4
                                         y: bandSlider.visualPosition * parent.height
                                         height: parent.height * (1 - bandSlider.visualPosition)
-                                        radius: 4
-                                        color: "#25a8f5"
+                                        radius: 2
+                                        color: Kirigami.Theme.highlightColor
                                     }
                                 }
 
                                 handle: Rectangle {
-                                    implicitWidth: 19
-                                    implicitHeight: 19
-                                    radius: 10
+                                    implicitWidth: root.handleSize
+                                    implicitHeight: root.handleSize
+                                    radius: width / 2
                                     x: bandSlider.leftPadding
                                        + (bandSlider.availableWidth - width) / 2
                                     y: bandSlider.topPadding
                                        + bandSlider.visualPosition
                                        * (bandSlider.availableHeight - height)
-                                    color: "#e5edff"
-                                    border.width: 1
-                                    border.color: "#ffffff"
+                                    color: bandSlider.pressed
+                                           ? Kirigami.Theme.highlightColor
+                                           : Kirigami.Theme.textColor
+                                    opacity: bandSlider.pressed ? 1.0 : 0.85
                                 }
 
                                 ToolTip.visible: pressed
-                                ToolTip.text: Number(value).toFixed(1) + " dB"
-                            }
-
-                            Label {
-                                text: root.frequencies[index]
-                                color: "#d2daeb"
-                                font.pixelSize: 11
-                                Layout.alignment: Qt.AlignHCenter
+                                ToolTip.text: (value > 0 ? "+" : "") + Number(value).toFixed(1) + " dB"
                             }
                         }
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 0
+
+                Item { Layout.preferredWidth: root.scaleWidth }
+
+                Repeater {
+                    model: root.frequencies
+
+                    delegate: Label {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        horizontalAlignment: Text.AlignHCenter
+                        text: modelData
+                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        opacity: 0.8
                     }
                 }
             }
 
             Rectangle {
                 Layout.fillWidth: true
-                height: 1
-                color: "#35415b"
+                implicitHeight: 1
+                color: Qt.alpha(Kirigami.Theme.textColor, 0.15)
             }
 
-            // Rodapé: preset e ações
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 12
+                spacing: Kirigami.Units.smallSpacing
 
-                Button {
-                    id: presetButton
-
-                    Layout.preferredWidth: 190
-                    Layout.preferredHeight: 46
-                    flat: true
-
-                    background: Rectangle {
-                        radius: 13
-                        color: presetButton.down
-                               ? "#3a4661"
-                               : presetButton.hovered
-                                 ? "#303c57"
-                                 : "#29354e"
-                        border.width: 1
-                        border.color: "#465572"
-                    }
-
-                    contentItem: RowLayout {
-                        spacing: 9
-
-                        Kirigami.Icon {
-                            source: "music-album"
-                            width: Kirigami.Units.iconSizes.medium
-                            height: Kirigami.Units.iconSizes.medium
-                            color: "#e1eaff"
-                        }
-
-                        Label {
-                            text: backend.currentPreset
-                            color: "#f0f4ff"
-                            font.pixelSize: 14
-                            Layout.fillWidth: true
-                        }
-
-                        Kirigami.Icon {
-                            source: "arrow-down"
-                            implicitWidth: 16
-                            implicitHeight: 16
-                            color: "#cbd6eb"
-                        }
-                    }
-
-                    onClicked: presetMenu.open()
-
-                    Menu {
-                        id: presetMenu
-
-                        // Popula dinamicamente o menu com os presets vindos do Backend C++
-                        Instantiator {
-                            model: backend.availablePresets()
-                            delegate: MenuItem {
-                                text: modelData
-                                onTriggered: backend.applyPreset(modelData)
-                            }
-                            onObjectAdded: (index, object) => presetMenu.insertItem(index, object)
-                            onObjectRemoved: (index, object) => presetMenu.removeItem(object)
-                        }
-                    }
+                ComboBox {
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 9
+                    model: backend.availablePresets()
+                    displayText: backend.currentPreset
+                    enabled: backend.active
+                    onActivated: (i) => backend.applyPreset(textAt(i))
                 }
 
                 Item { Layout.fillWidth: true }
 
-                Rectangle {
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: 34
-                    color: "#46536d"
-                }
-
-                ActionButton {
-                    iconSource: "view-refresh"
-                    ToolTip.text: "Aplicar preset atual"
-                    ToolTip.visible: hovered
-                    onClicked: backend.applyPreset(backend.currentPreset)
-                }
-
-                ActionButton {
-                    iconSource: "edit-undo"
-                    ToolTip.text: "Restaurar plano (Flat)"
-                    ToolTip.visible: hovered
-                    onClicked: backend.applyPreset("Flat")
-                }
-
-                Rectangle {
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: 34
-                    color: "#46536d"
-                }
-
-                ActionButton {
-                    iconSource: backend.active
-                                ? "media-playback-stop"
-                                : "media-playback-start"
-                    ToolTip.text: backend.active ? "Desligar equalizador"
-                                                  : "Ligar equalizador"
+                ToolButton {
+                    icon.name: "system-shutdown"
+                    highlighted: backend.active
+                    ToolTip.text: backend.active ? "Turn off equalizer"
+                                                 : "Turn on equalizer"
                     ToolTip.visible: hovered
                     onClicked: backend.active = !backend.active
+                }
+
+                ToolButton {
+                    id: menuButton
+                    icon.name: "application-menu"
+                    ToolTip.text: "More options"
+                    ToolTip.visible: hovered && !moreMenu.visible
+                    onClicked: moreMenu.open()
+
+                    Menu {
+                        id: moreMenu
+                        x: menuButton.width - width
+                        y: -height
+
+                        MenuItem {
+                            text: "Reset to Flat"
+                            icon.name: "edit-undo"
+                            onTriggered: backend.applyPreset("Flat")
+                        }
+                        MenuItem {
+                            text: "Reapply current preset"
+                            icon.name: "view-refresh"
+                            enabled: backend.currentPreset !== "Custom"
+                            onTriggered: backend.applyPreset(backend.currentPreset)
+                        }
+                        MenuSeparator {}
+                        MenuItem {
+                            text: "Prevent clipping (auto headroom)"
+                            checkable: true
+                            checked: backend.autoHeadroom
+                            onToggled: backend.autoHeadroom = checked
+                        }
+                    }
                 }
             }
         }
